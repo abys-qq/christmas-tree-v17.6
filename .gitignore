@@ -1,5 +1,10 @@
 preview-*.png
-p1.png
-p2.png
-p3.png
+p*.png
+s*.png
 live-*.png
+z-*.png
+final-*.png
+head_src.*
+head_cut.*
+head_crop.*
+head_check.*

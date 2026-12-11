@@ -149,8 +149,8 @@
   @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
   @keyframes bob{0%,100%{transform:rotate(-4.6deg) translateY(0);}50%{transform:rotate(-3.4deg) translateY(-8px);}}
   @media (max-width:520px){
-    .polaroid{width:31vw;right:10px;bottom:max(7.5vh,88px);padding:6px 6px 0;}
-    .polaroid figcaption{font-size:7.5px;padding:7px 2px 9px;}
+    .polaroid{width:25vw;right:10px;bottom:max(6vh,74px);padding:5px 5px 0;}
+    .polaroid figcaption{font-size:7px;padding:6px 2px 8px;letter-spacing:.14em;}
   }
   @media (prefers-reduced-motion:reduce){ .kicker,h1,.sub,.badge,.hint{animation-duration:.01ms!important;animation-delay:0ms!important;} }
 </style>
@@ -573,6 +573,181 @@
     ctx.globalCompositeOperation = "source-over";
   }
 
+
+  /* ---------------- 立体头像挂饰 ---------------- */
+  const HEAD_SRC = "assets/head.webp";
+  const HEAD_ASPECT = 413 / 568;          // 宽 / 高
+  const headImg = new Image();
+  let headReady = false;
+  let headShaded = null;                  // 带球面明暗的身体
+  let headDeep = null;                    // 深色厚度层
+  let headRim = null;                     // 金色轮廓光
+  const ornaments = [];
+
+  function tintSilhouette(src, color) {
+    const c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext("2d");
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  function shadePortrait(src) {
+    const c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext("2d");
+    const w = c.width, h = c.height;
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    const hi = g.createRadialGradient(w * 0.36, h * 0.28, 0, w * 0.36, h * 0.28, w * 0.95);
+    hi.addColorStop(0, "rgba(255,250,238,0.20)");
+    hi.addColorStop(0.45, "rgba(255,240,215,0.05)");
+    hi.addColorStop(0.72, "rgba(10,6,2,0.16)");
+    hi.addColorStop(1, "rgba(6,4,2,0.42)");
+    g.fillStyle = hi;
+    g.fillRect(0, 0, w, h);
+    return c;
+  }
+
+  headImg.onload = function () {
+    headShaded = shadePortrait(headImg);
+    headDeep = tintSilhouette(headImg, "#2a1707");
+    headRim = tintSilhouette(headImg, "#f6c979");
+    headReady = true;
+  };
+  headImg.src = HEAD_SRC;
+
+  function buildOrnaments() {
+    ornaments.length = 0;
+    // 按高度分环，每环均匀铺开，保证挂满整棵树
+    const rings = [
+      { t: 0.88, n: 1, s: 0.72 },
+      { t: 0.79, n: 2, s: 0.86 },
+      { t: 0.68, n: 3, s: 0.95 },
+      { t: 0.56, n: 3, s: 1.00 },
+      { t: 0.44, n: 3, s: 1.05 },
+      { t: 0.32, n: 3, s: 1.10 },
+      { t: 0.20, n: 2, s: 1.14 }
+    ];
+    let idx = 0;
+    for (let r = 0; r < rings.length; r++) {
+      const ring = rings[r];
+      for (let i = 0; i < ring.n; i++) {
+        const a = (i / ring.n) * Math.PI * 2 + r * 0.9 + 0.35;
+        const rad = TREE_R * Math.pow(1 - ring.t, 1.22) * 1.08;
+        ornaments.push({
+          x: Math.cos(a) * rad,
+          y: -TREE_H / 2 + ring.t * TREE_H,
+          z: Math.sin(a) * rad,
+          nx: Math.cos(a), nz: Math.sin(a),
+          phase: idx * 1.7 + Math.random(),
+          swing: 0.5 + Math.random() * 0.7,
+          size: 52 * ring.s * (0.94 + Math.random() * 0.12)
+        });
+        idx++;
+      }
+    }
+    // 正前方的一枚「主角」
+    ornaments.push({
+      x: 0, y: TREE_H * 0.02, z: 78, nx: 0, nz: 1,
+      phase: 0.7, swing: 0.58, size: 96
+    });
+  }
+
+  function drawOrnaments(t, cosA, sinA, cosT, sinT) {
+    if (!headReady) return;
+    const list = [];
+    for (let i = 0; i < ornaments.length; i++) {
+      const o = ornaments[i];
+      const pr = project(o.x, o.y, o.z, cosA, sinA, cosT, sinT);
+      if (pr.sx < -240 || pr.sx > W + 240 || pr.sy < -240 || pr.sy > H + 240) continue;
+      list.push({ o: o, pr: pr });
+    }
+    list.sort(function (a, b) { return a.pr.z - b.pr.z; });
+
+    const glow = sprite([255, 196, 108], false);
+
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i].o, pr = list[i].pr;
+      const k = pr.s * baseScale * state.zoom;
+      const h = o.size * k;
+      if (h < 7) continue;
+      const w = h * HEAD_ASPECT;
+      const near = pr.z > 0;
+      const fade = near ? 1 : 0.68;
+
+      // 朝向相机的夹角 → 横向压缩，制造转身感
+      const nzRot = -o.nx * sinA + o.nz * cosA;
+      const sxF = 0.80 + 0.20 * Math.max(-1, Math.min(1, nzRot));
+
+      const sway = Math.sin(t * o.swing + o.phase) * (near ? 0.05 : 0.03);
+      const len = h * 0.62;
+      const px = pr.sx, py = pr.sy;
+      const cx2 = px + Math.sin(sway) * len;
+      const cy2 = py + Math.cos(sway) * len;
+      const hookX = cx2 - Math.sin(sway) * h * 0.5;
+      const hookY = cy2 - Math.cos(sway) * h * 0.5;
+
+      // 挂绳
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = "rgba(255,222,150," + (0.32 * fade + 0.06) + ")";
+      ctx.lineWidth = Math.max(0.6, h * 0.013);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(hookX, hookY);
+      ctx.stroke();
+
+      // 背后光晕
+      ctx.globalCompositeOperation = "lighter";
+      const gr = h * 1.0;
+      ctx.globalAlpha = 0.15 * fade;
+      ctx.drawImage(glow, cx2 - gr, cy2 - gr, gr * 2, gr * 2);
+      ctx.globalCompositeOperation = "source-over";
+
+      // 落地阴影，增强体积感
+      const sh = sprite([4, 6, 12], false);
+      const sw2 = w * 0.95, sh2 = h * 0.42;
+      ctx.globalAlpha = 0.24 * fade;
+      ctx.drawImage(sh, cx2 - sw2 / 2 + w * 0.06, cy2 + h * 0.30, sw2, sh2);
+
+      ctx.save();
+      ctx.translate(cx2, cy2);
+      ctx.scale(sxF, 1);
+      ctx.rotate(sway * 0.45);
+
+      // 金色轮廓（略微放大 → 一圈细边）
+      ctx.globalAlpha = 0.8 * fade;
+      const rs = 1.05;
+      ctx.drawImage(headRim, -w * rs / 2 - w * 0.008, -h * rs / 2 - h * 0.008, w * rs, h * rs);
+
+      // 厚度层
+      const th = Math.max(1.2, h * 0.042) * (near ? 1 : 0.4);
+      for (let s5 = 5; s5 >= 1; s5--) {
+        const d = th * (s5 / 5);
+        ctx.globalAlpha = 0.9 * fade;
+        ctx.drawImage(headDeep, -w / 2 + d * 0.6, -h / 2 + d * 0.8, w, h);
+      }
+
+      // 本体
+      ctx.globalAlpha = fade;
+      ctx.drawImage(headShaded, -w / 2, -h / 2, w, h);
+
+      // 顶部金色挂钩
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.fillStyle = "#e9b667";
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.5 - h * 0.012, Math.max(1.2, h * 0.026), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
   /* ---------------- 主循环 ---------------- */
   let last = 0;
   function frame(now) {
@@ -607,6 +782,7 @@
     drawGround(cosA, sinA, cosT, sinT);
     drawTree(t, cosA, sinA, cosT, sinT);
     drawStar(t, cosA, sinA, cosT, sinT);
+    drawOrnaments(t, cosA, sinA, cosT, sinT);
     drawSnow(dt, t);
     drawBursts(dt);
 
@@ -717,6 +893,7 @@
 
   /* ---------------- 启动 ---------------- */
   buildTree();
+  buildOrnaments();
   resize();
   requestAnimationFrame(frame);
 })();
