@@ -8,13 +8,20 @@
 - 顶点金色五角星：呼吸脉动 + 8 道旋转光芒
 - 动态极光夜空、飘雪、地面雪光、柔光 bloom
 - 交互：拖动旋转 / 滚轮（双指）缩放 / 点击撒出一把雪花 / 双击复位
+- 右下角拍立得照片：**点击即可放大细看**，大图点击空白处或按 ESC 关闭
 - 响应式适配桌面与手机，支持 `prefers-reduced-motion`
 
 ## 文件
 
 ```
-index.html   # 全部内容（HTML + CSS + Canvas JS）
+index.html              # 页面（HTML + CSS + Canvas JS）
+assets/photo-frame.jpg  # 拍立得小图 480×640
+assets/photo.jpg        # 大图 1100×1467（点击放大时加载）
 ```
+
+## 换照片
+
+把新照片覆盖 `assets/photo-frame.jpg` 与 `assets/photo.jpg`（建议 3:4 竖版），再改 `<figcaption>` 里的文字即可。
 
 ## 本地预览
 
